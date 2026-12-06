@@ -97,5 +97,5 @@ See `docs/architecture.md`, `docs/demo_script.md`, and `docs/evaluation.md` for 
 
 Final submission documents:
 
-- `docs/DS402_Final_Project_Presentation_READY.pptx`
+- `docs/DS402_Final_Project_Presentation_WITH_SCRIPT.pptx` (PowerPoint with a full script in Presenter View)
 - `docs/DS402_Final_Project_Report.pdf`
