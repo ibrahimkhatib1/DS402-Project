@@ -1,0 +1,164 @@
+"""Deterministic preprocessing, sentiment classification, and theme extraction."""
+
+from __future__ import annotations
+
+import json
+import os
+from collections import Counter
+from dataclasses import asdict, dataclass
+from typing import Any, Protocol
+
+from .security import redact_pii, validate_comments
+
+
+DEFAULT_MODEL = "lxyuan/distilbert-base-multilingual-cased-sentiments-student"
+
+THEMES: dict[str, set[str]] = {
+    "Clarity": {"clear", "confusing", "unclear", "explain", "instructions", "example", "examples"},
+    "Workload": {"workload", "assignment", "project", "hours", "heavy", "deadline", "deadlines"},
+    "Pace": {"pace", "fast", "slow", "rushed", "time"},
+    "Assessment": {"quiz", "exam", "grade", "grading", "rubric", "feedback"},
+    "Support": {"help", "helpful", "support", "office", "instructor", "response", "questions"},
+    "Technology": {"website", "canvas", "software", "colab", "technical", "link"},
+    "Course content": {"lecture", "topic", "material", "lab", "lesson", "content"},
+}
+
+POSITIVE = {"clear", "helpful", "useful", "great", "good", "excellent", "understood", "learned", "organized"}
+NEGATIVE = {"confusing", "unclear", "difficult", "bad", "frustrating", "rushed", "broken", "late", "heavy"}
+
+
+class SentimentAnalyzer(Protocol):
+    backend_name: str
+
+    def classify(self, text: str) -> tuple[str, float, dict[str, float]]: ...
+
+
+class RuleBasedSentimentAnalyzer:
+    """Small offline fallback used when the Transformer cannot load."""
+
+    backend_name = "rule-based fallback"
+
+    def classify(self, text: str) -> tuple[str, float, dict[str, float]]:
+        tokens = {token.strip(".,!?;:'\"()[]").lower() for token in text.split()}
+        positive = len(tokens & POSITIVE)
+        negative = len(tokens & NEGATIVE)
+        if positive > negative:
+            label, confidence = "positive", min(0.95, 0.62 + 0.1 * (positive - negative))
+        elif negative > positive:
+            label, confidence = "negative", min(0.95, 0.62 + 0.1 * (negative - positive))
+        else:
+            label, confidence = "neutral", 0.6
+        remainder = (1.0 - confidence) / 2
+        scores = {"negative": remainder, "neutral": remainder, "positive": remainder}
+        scores[label] = confidence
+        return label, confidence, scores
+
+
+class TransformerSentimentAnalyzer:
+    """Lazy three-class DistilBERT classifier."""
+
+    def __init__(self, model_name: str | None = None) -> None:
+        self.model_name = model_name or os.getenv("SENTIMENT_MODEL", DEFAULT_MODEL)
+        self.backend_name = f"DistilBERT: {self.model_name}"
+        self._pipeline: Any | None = None
+
+    def _load(self) -> Any:
+        if self._pipeline is None:
+            from transformers import pipeline
+
+            self._pipeline = pipeline(
+                "text-classification",
+                model=self.model_name,
+                top_k=None,
+                truncation=True,
+            )
+        return self._pipeline
+
+    def classify(self, text: str) -> tuple[str, float, dict[str, float]]:
+        raw = self._load()(text)
+        rows = raw[0] if raw and isinstance(raw[0], list) else raw
+        scores = {str(item["label"]).lower(): float(item["score"]) for item in rows}
+        normalized = {
+            "negative": scores.get("negative", scores.get("label_0", 0.0)),
+            "neutral": scores.get("neutral", scores.get("label_1", 0.0)),
+            "positive": scores.get("positive", scores.get("label_2", 0.0)),
+        }
+        label = max(normalized, key=normalized.get)
+        return label, normalized[label], normalized
+
+
+@dataclass
+class CommentResult:
+    original_feedback: str
+    redacted_feedback: str
+    sentiment: str
+    confidence: float
+    themes: list[str]
+    redactions: list[str]
+
+
+@dataclass
+class AnalysisResult:
+    comments: list[CommentResult]
+    sentiment_counts: dict[str, int]
+    theme_counts: dict[str, int]
+    average_confidence: float
+    backend: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def extract_themes(text: str) -> list[str]:
+    tokens = {token.strip(".,!?;:'\"()[]").lower() for token in text.split()}
+    matches = [theme for theme, words in THEMES.items() if tokens & words]
+    return matches or ["Other"]
+
+
+def analyze_feedback(comments: list[str], analyzer: SentimentAnalyzer | None = None) -> AnalysisResult:
+    clean = validate_comments(comments)
+    classifier = analyzer or TransformerSentimentAnalyzer()
+    results: list[CommentResult] = []
+    for original in clean:
+        redacted, redactions = redact_pii(original)
+        label, confidence, _scores = classifier.classify(redacted)
+        results.append(
+            CommentResult(
+                original_feedback=original,
+                redacted_feedback=redacted,
+                sentiment=label,
+                confidence=round(float(confidence), 4),
+                themes=extract_themes(redacted),
+                redactions=redactions,
+            )
+        )
+
+    sentiment_counts = Counter(row.sentiment for row in results)
+    theme_counts = Counter(theme for row in results for theme in row.themes)
+    average = sum(row.confidence for row in results) / len(results)
+    return AnalysisResult(
+        comments=results,
+        sentiment_counts={key: sentiment_counts.get(key, 0) for key in ("negative", "neutral", "positive")},
+        theme_counts=dict(theme_counts.most_common()),
+        average_confidence=round(average, 4),
+        backend=classifier.backend_name,
+    )
+
+
+def build_agent_snapshot(result: AnalysisResult) -> str:
+    """Return only redacted, bounded evidence for the report agent."""
+    payload = {
+        "sentiment_counts": result.sentiment_counts,
+        "theme_counts": result.theme_counts,
+        "average_confidence": result.average_confidence,
+        "comments": [
+            {
+                "feedback": row.redacted_feedback,
+                "sentiment": row.sentiment,
+                "confidence": row.confidence,
+                "themes": row.themes,
+            }
+            for row in result.comments[:25]
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False)

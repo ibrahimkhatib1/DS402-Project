@@ -1,57 +1,101 @@
-# Mini Course Agent
+# DS402 Final Project: Agentic Student Support
 
-Repository: https://github.com/ibrahimkhatib1/DS402-Project
+This repository contains two completed class projects:
 
-## Project goal
+1. **Student Assignment Reminder Workflow** built in local n8n.
+2. **Secure Student Feedback Analysis Agent** built in Python with Streamlit, DistilBERT, and the OpenAI Agents SDK.
 
-The Mini Course Agent gives students concise, source-grounded answers about assignments, course policies, and grade calculations. It uses OpenAI for reasoning and three controlled local tools for course data.
+Both projects use synthetic classroom data. They are demonstrations only and must not be used to make decisions about real students.
 
 ## Contributor
 
-- Ibrahim Khatib - project owner, developer, tester, and documentation author
+Ibrahim Khatib — project owner, developer, tester, and presenter.
 
-## Automated workflows
+## Project 1: n8n Assignment Reminder
 
-1. Find upcoming or submitted assignments.
-2. Search approved course policies for late work, attendance, AI use, and grading.
-3. Calculate percentages and basic course-related arithmetic.
-4. Answer general course questions without calling a tool when no private course fact is needed.
+The workflow loads sample assignments, validates required fields, calculates urgency, uses one low-cost OpenAI call for an urgent reminder, provides a deterministic fallback, and produces an execution summary. It runs locally in Docker and does not require an n8n Cloud subscription.
 
-## Integrated data and services
+Files:
 
-- OpenAI Agents SDK and OpenAI API
-- Local assignment dataset in `src/mini_course_agent.py`
-- Local approved course-policy dataset in `src/mini_course_agent.py`
-- Safe arithmetic tool using Python's abstract syntax tree
+- `n8n/assignment_reminder_workflow.json` — importable n8n workflow
+- `n8n/compose.yaml` — local n8n configuration
+- `n8n/README.md` — setup, import, test, and demo instructions
 
-## Setup
+## Project 2: Feedback Analysis Agent
+
+The Streamlit app accepts pasted feedback or a CSV file. It redacts common identifiers, classifies each comment as negative, neutral, or positive with a DistilBERT model, identifies recurring themes, and lets an OpenAI agent create a short grounded report from the redacted analysis.
+
+The OpenAI call occurs only when the user selects **Generate AI report**. This keeps the demonstration inexpensive. The application still performs local sentiment and theme analysis without an API call.
+
+## Quick start
+
+Use Python 3.11 or newer:
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env.local
 ```
 
-Add `OPENAI_API_KEY` to `.env.local`. Never commit that file.
+Add your own `OPENAI_API_KEY` to `.env.local`. Never commit the real key.
 
-## Run
-
-```bash
-python src/mini_course_agent.py "What assignment is due next?"
-```
-
-## Test
+Run the web application:
 
 ```bash
-python -m unittest discover -s tests -v
+streamlit run app.py
 ```
 
-## Security controls
+Open `http://localhost:8501`.
 
-- Blocks requests for system prompts, credentials, or another student's records.
-- Uses a strict allowlist for tool inputs.
-- Evaluates arithmetic without `eval()`.
-- Keeps API keys in ignored environment files.
-- Refuses to invent missing policy or assignment information.
+Run the deterministic smoke test:
 
+```bash
+python scripts/smoke_test.py
+```
+
+Run all automated tests:
+
+```bash
+pytest -q
+```
+
+## Demo flow
+
+1. Open the n8n workflow and run it once.
+2. Show validated assignments, the urgent reminder, and the execution summary.
+3. Open the Streamlit app and load the sample feedback.
+4. Show redaction, three-class sentiment, themes, and confidence scores.
+5. With a valid API key, generate one short AI report and show the local audit record.
+6. Explain the security controls, evaluation results, and limitations.
+
+## Security and cost controls
+
+- API keys stay in ignored environment files or n8n credentials.
+- The agent receives redacted, structured results rather than raw personal information.
+- Inputs are limited to 100 comments and 500 characters per comment.
+- The model is asked to use a read-only analysis tool and cannot modify records.
+- The OpenAI report uses one bounded request with `gpt-5-mini` by default.
+- n8n listens only on `127.0.0.1` in the supplied Docker configuration.
+
+## Repository structure
+
+```text
+DS402-Project/
+├── app.py
+├── feedback_agent/
+├── data/
+├── n8n/
+├── scripts/
+├── tests/
+├── docs/
+├── requirements.txt
+└── README.md
+```
+
+See `docs/architecture.md`, `docs/demo_script.md`, and `docs/evaluation.md` for the design and presentation evidence.
+
+Final submission documents:
+
+- `docs/DS402_Final_Project_Presentation_READY.pptx`
+- `docs/DS402_Final_Project_Report.pdf`

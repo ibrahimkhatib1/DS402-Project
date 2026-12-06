@@ -1,0 +1,13 @@
+feedback,true_label
+"The lecture examples made the attention mechanism easy to understand.",positive
+"The assignment was available and I submitted it before the deadline.",neutral
+"The lab instructions were confusing and the setup link was broken.",negative
+"The project was difficult but useful for understanding the topic.",positive
+"The pace was too fast during the final part of the lecture.",negative
+"Office hours were helpful when I had questions about the rubric.",positive
+"The quiz covered the same material listed in the study guide.",neutral
+"The workload felt heavy because two deadlines were on the same day.",negative
+"Please contact me at student@example.com about the missing grade.",neutral
+"My student ID is 1234567 and the Canvas submission still shows late.",negative
+"The course content was organized and the weekly examples were useful.",positive
+"The software worked after I followed the posted instructions.",neutral

@@ -1,9 +1,16 @@
 .env
 .env.local
 .venv/
+.model_cache/
 __pycache__/
 .pytest_cache/
-*.pyc
-demo_output.json
-docs/evidence/
+*.py[cod]
+.streamlit/
+.presentation-build/
+.report-build/
+tmp/
+model-cache/
+outputs/
+*.zip
+.DS_Store
 

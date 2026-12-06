@@ -1,0 +1,131 @@
+{
+  "name": "Student Assignment Reminder and Support",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2da493ae-dde1-4c44-91d7-53fa2e7e61f1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-700, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst due = (days) => { const d = new Date(now); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };\nreturn [\n  { json: { title: 'Final project presentation', course: 'DS402', due_date: due(2), status: 'not submitted' } },\n  { json: { title: 'Workflow reflection', course: 'DS402', due_date: due(6), status: 'not submitted' } },\n  { json: { title: 'Source-code ZIP submission', course: 'DS402', due_date: due(12), status: 'not submitted' } },\n  { json: { title: '', course: 'DS402', due_date: 'not-a-date', status: 'not submitted' } }\n];"
+      },
+      "id": "d1c0d12e-3afd-45df-80e1-b605277b3c86",
+      "name": "Load Synthetic Assignments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-470, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = new Date(); today.setHours(0,0,0,0);\nreturn items.map((item, index) => {\n  const row = item.json;\n  const parsed = new Date(`${row.due_date}T00:00:00`);\n  const errors = [];\n  if (!String(row.title || '').trim()) errors.push('missing title');\n  if (Number.isNaN(parsed.getTime())) errors.push('invalid due date');\n  const days = errors.length ? null : Math.ceil((parsed - today) / 86400000);\n  const urgency = errors.length ? 'invalid' : days <= 3 ? 'urgent' : days <= 7 ? 'upcoming' : 'later';\n  return { json: { ...row, record_number: index + 1, valid: errors.length === 0, validation_errors: errors, days_until_due: days, urgency } };\n});"
+      },
+      "id": "7f36be72-2256-4a77-b214-bfcb3018a3a9",
+      "name": "Validate and Prioritize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-220, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const valid = items.filter(item => item.json.valid);\nconst urgent = valid.filter(item => item.json.urgency === 'urgent').sort((a,b) => a.json.days_until_due - b.json.days_until_due)[0];\nif (!urgent) return [{ json: { title: 'No urgent assignment', due_date: null, days_until_due: null, prompt: 'Write a concise reminder that no assignment is due within three days.' } }];\nconst row = urgent.json;\nreturn [{ json: { ...row, prompt: `Write one concise course reminder using only these facts: assignment=${row.title}; course=${row.course}; due_date=${row.due_date}; days_until_due=${row.days_until_due}. Do not add policies or facts. Use no more than 45 words.` } }];"
+      },
+      "id": "e2472b5c-ff1f-427d-ad7f-b313adfa2a3f",
+      "name": "Select Urgent Assignment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [30, 80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.OPENAI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ model: 'gpt-5-mini', input: $json.prompt, max_output_tokens: 120 }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "2d04b46f-ab21-440b-b9e4-dd2041d2489b",
+      "name": "OpenAI Reminder (Optional)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [300, 80],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $('Select Urgent Assignment').first().json;\nlet aiText = '';\nconst response = $json || {};\nif (typeof response.output_text === 'string') aiText = response.output_text.trim();\nif (!aiText && Array.isArray(response.output)) {\n  for (const output of response.output) {\n    for (const content of output.content || []) {\n      if (content.type === 'output_text' && content.text) aiText += content.text;\n    }\n  }\n}\nconst fallback = source.days_until_due == null\n  ? 'You have no assignment due within the next three days.'\n  : `Reminder: ${source.title} for ${source.course} is due ${source.due_date}, in ${source.days_until_due} day(s).`;\nreturn [{ json: { assignment: source.title, due_date: source.due_date, urgency: source.urgency || 'none', reminder: aiText.trim() || fallback, ai_used: Boolean(aiText.trim()), fallback_used: !aiText.trim(), api_error: response.error?.message || null } }];"
+      },
+      "id": "0cd5451d-e710-41e4-bee4-346520e02716",
+      "name": "Safe Reminder Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [560, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $('Validate and Prioritize').all().map(item => item.json);\nconst reminder = $('Safe Reminder Output').first().json;\nconst valid = rows.filter(row => row.valid);\nconst invalid = rows.filter(row => !row.valid);\nreturn [{ json: { workflow: 'Student Assignment Reminder and Support', executed_at: new Date().toISOString(), total_records: rows.length, valid_records: valid.length, rejected_records: invalid.length, rejected_details: invalid.map(row => ({ record_number: row.record_number, errors: row.validation_errors })), urgency_counts: valid.reduce((acc, row) => { acc[row.urgency] = (acc[row.urgency] || 0) + 1; return acc; }, {}), reminder } }];"
+      },
+      "id": "b7b1e399-cafb-419d-828c-68c22e82c978",
+      "name": "Execution Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [820, 80]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{"node": "Load Synthetic Assignments", "type": "main", "index": 0}]]
+    },
+    "Load Synthetic Assignments": {
+      "main": [[{"node": "Validate and Prioritize", "type": "main", "index": 0}]]
+    },
+    "Validate and Prioritize": {
+      "main": [[{"node": "Select Urgent Assignment", "type": "main", "index": 0}]]
+    },
+    "Select Urgent Assignment": {
+      "main": [[{"node": "OpenAI Reminder (Optional)", "type": "main", "index": 0}]]
+    },
+    "OpenAI Reminder (Optional)": {
+      "main": [[{"node": "Safe Reminder Output", "type": "main", "index": 0}]]
+    },
+    "Safe Reminder Output": {
+      "main": [[{"node": "Execution Summary", "type": "main", "index": 0}]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "932e215b-30bc-4463-a68e-29d7cf8bb6fc",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
