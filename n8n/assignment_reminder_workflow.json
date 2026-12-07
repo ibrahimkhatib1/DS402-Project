@@ -2,11 +2,25 @@
   "name": "Canvas Assignment Reminder and Support",
   "nodes": [
     {
-      "parameters": {},
-      "id": "2da493ae-dde1-4c44-91d7-53fa2e7e61f1",
-      "name": "Manual Trigger",
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [1],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        },
+        "misfirePolicy": "coalesce_owner",
+        "misfireGraceSeconds": 604800
+      },
+      "id": "bf9f8d7f-8f0f-47ad-b0d9-f5b6d7073b84",
+      "name": "Weekly Monday 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
       "position": [-700, 80]
     },
     {
@@ -119,7 +133,7 @@
   ],
   "pinData": {},
   "connections": {
-    "Manual Trigger": {
+    "Weekly Monday 8 AM": {
       "main": [[{"node": "Fetch Canvas Calendar", "type": "main", "index": 0}]]
     },
     "Fetch Canvas Calendar": {
@@ -141,9 +155,10 @@
       "main": [[{"node": "Execution Summary", "type": "main", "index": 0}]]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
   },
   "versionId": "932e215b-30bc-4463-a68e-29d7cf8bb6fc",
   "meta": {

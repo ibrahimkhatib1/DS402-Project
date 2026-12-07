@@ -6,7 +6,8 @@
 |---|---|
 | n8n imports successfully | Passed in local n8n 2.47.3 |
 | Canvas calendar connection | Passed; the private feed returned five upcoming items in the 30-day window |
-| n8n runs end to end | Passed on December 7, 2026; all eight nodes completed successfully |
+| Weekly automation | Configured for Monday at 8:00 AM Eastern with a seven-day missed-run window |
+| n8n runs end to end | Passed on December 7, 2026; the complete calendar and reminder path completed successfully |
 | Assignment validation | Passed; five live calendar items were valid and none were rejected |
 | Next deadline selection | Passed; Oral Presentation due December 10, 2026 was selected |
 | Feedback app works without OpenAI | Passed with both DistilBERT and deterministic fallback paths |

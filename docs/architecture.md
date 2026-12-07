@@ -3,8 +3,8 @@
 ## Project 1: n8n assignment workflow
 
 ```text
-Manual Trigger
-    |
+Weekly Monday 8 AM
+        |
 Fetch Canvas Calendar
     |
 Parse Canvas Assignments
@@ -20,7 +20,7 @@ Safe Reminder Output
 Execution Summary
 ```
 
-The workflow runs in local Docker. It reads the owner's private Canvas iCal feed from an ignored environment variable, converts upcoming calendar events into assignment records, and validates the records before any model call. It selects the next valid deadline and uses a deterministic fallback if OpenAI is unavailable. A separate fallback keeps the workflow demonstrable if the calendar feed cannot be reached. The final node returns the data source, record totals, rejected-record details, urgency counts, reminder text, and execution timestamp.
+The workflow runs in local Docker. A weekly trigger starts it every Monday at 8:00 AM Eastern. The same Schedule Trigger runs immediately when **Execute Workflow** is selected, so no separate manual-trigger node is required for testing or the classroom demo. It reads the owner's private Canvas iCal feed from an ignored environment variable, converts upcoming calendar events into assignment records, and validates the records before any model call. It selects the next valid deadline and uses a deterministic fallback if OpenAI is unavailable. A separate fallback keeps the workflow demonstrable if the calendar feed cannot be reached. The final node returns the data source, record totals, rejected-record details, urgency counts, reminder text, and execution timestamp.
 
 ## Project 2: feedback analysis agent
 

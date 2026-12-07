@@ -13,7 +13,7 @@ Ibrahim Khatib — project owner, developer, tester, and presenter.
 
 ## Project 1: n8n Assignment Reminder
 
-The workflow reads upcoming events from a private Canvas calendar feed, parses assignment details, validates required fields, calculates urgency, and uses one low-cost OpenAI call for a concise reminder. It provides separate fallbacks for an unavailable calendar or model request and produces an execution summary. It runs locally in Docker and does not require an n8n Cloud subscription.
+The workflow runs every Monday at 8:00 AM Eastern and can also be executed immediately for testing. It reads upcoming events from a private Canvas calendar feed, parses assignment details, validates required fields, calculates urgency, and uses one low-cost OpenAI call for a concise reminder. It provides separate fallbacks for an unavailable calendar or model request and produces an execution summary. It runs locally in Docker and does not require an n8n Cloud subscription.
 
 Files:
 
@@ -64,6 +64,7 @@ pytest -q
 
 - API keys stay in ignored environment files or n8n credentials.
 - The private Canvas feed URL stays in the ignored local environment file and never appears in the workflow export or submission ZIP.
+- The weekly trigger runs only while the local Docker service is available; a missed run can execute when the service returns within seven days.
 - The agent receives redacted, structured results rather than raw personal information.
 - Inputs are limited to 100 comments and 500 characters per comment.
 - The model is asked to use a read-only analysis tool and cannot modify records.

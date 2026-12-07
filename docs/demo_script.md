@@ -7,11 +7,12 @@ Explain that students miss deadlines when information is fragmented and that ins
 ## 1:00–4:30 — n8n workflow
 
 1. Show the complete workflow canvas.
-2. Run the workflow manually.
-3. Open the Canvas fetch and parser nodes and show the upcoming course events.
-4. Open the validation node and show that dates and required fields are checked.
-5. Show the selected next deadline, generated reminder, and deterministic fallback.
-6. Open the execution summary and execution history.
+2. Point out the Monday 8:00 AM schedule and explain that the Schedule Trigger can also run immediately for testing.
+3. Select **Execute Workflow** to run it immediately.
+4. Open the Canvas fetch and parser nodes and show the upcoming course events.
+5. Open the validation node and show that dates and required fields are checked.
+6. Show the selected next deadline, generated reminder, and deterministic fallback.
+7. Open the execution summary and execution history.
 
 Key outcome: the workflow turns a live Canvas calendar feed into a prioritized reminder and records the result without using a paid n8n account.
 

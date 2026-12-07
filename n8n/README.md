@@ -25,7 +25,10 @@ The Canvas feed URL acts like a private access token. Do not place it or the Ope
 ## Test
 
 1. Open **Canvas Assignment Reminder and Support**.
-2. Select **Execute Workflow**.
-3. Confirm **Fetch Canvas Calendar** and **Parse Canvas Assignments** return upcoming calendar items.
-4. Confirm the next assignment reminder and final execution summary identify `Canvas calendar` as the data source.
-5. Open **Executions** to show the observable run history.
+2. Confirm the workflow is active so **Weekly Monday 8 AM** can run in the `America/New_York` timezone.
+3. Select **Execute Workflow** to test it immediately without waiting for Monday.
+4. Confirm **Fetch Canvas Calendar** and **Parse Canvas Assignments** return upcoming calendar items.
+5. Confirm the next assignment reminder and final execution summary identify `Canvas calendar` as the data source.
+6. Open **Executions** to show the observable run history.
+
+The schedule works only while local n8n is running. If the laptop or Docker service is unavailable at the scheduled time, the workflow is configured to run the most recent missed check when service returns within seven days.

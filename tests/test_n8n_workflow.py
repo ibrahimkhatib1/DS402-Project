@@ -9,7 +9,7 @@ def test_canvas_workflow_has_expected_nodes_and_connections():
     workflow = json.loads(WORKFLOW_PATH.read_text())
     names = {node["name"] for node in workflow["nodes"]}
     expected = {
-        "Manual Trigger",
+        "Weekly Monday 8 AM",
         "Fetch Canvas Calendar",
         "Parse Canvas Assignments",
         "Validate and Prioritize",
@@ -26,6 +26,18 @@ def test_canvas_workflow_has_expected_nodes_and_connections():
             for lane in lanes:
                 for connection in lane:
                     assert connection["node"] in names
+
+    schedule = next(node for node in workflow["nodes"] if node["name"] == "Weekly Monday 8 AM")
+    interval = schedule["parameters"]["rule"]["interval"][0]
+    assert interval == {
+        "field": "weeks",
+        "weeksInterval": 1,
+        "triggerAtDay": [1],
+        "triggerAtHour": 8,
+        "triggerAtMinute": 0,
+    }
+    assert workflow["active"] is True
+    assert workflow["settings"]["timezone"] == "America/New_York"
 
 
 def test_canvas_feed_and_openai_key_are_environment_references_only():
