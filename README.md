@@ -60,14 +60,6 @@ Run all automated tests:
 pytest -q
 ```
 
-## Demo flow
-
-1. Open the n8n workflow and run it once.
-2. Show validated assignments, the urgent reminder, and the execution summary.
-3. Open the Streamlit app and load the sample feedback.
-4. Show redaction, three-class sentiment, themes, and confidence scores.
-5. With a valid API key, generate one short AI report and show the local audit record.
-6. Explain the security controls, evaluation results, and limitations.
 
 ## Security and cost controls
 
@@ -97,5 +89,5 @@ See `docs/architecture.md`, `docs/demo_script.md`, and `docs/evaluation.md` for 
 
 Final submission documents:
 
-- `docs/DS402_Final_Project_Presentation_WITH_SCRIPT.pptx` (PowerPoint with a full script in Presenter View)
+- `docs/DS402_Final_Project_Presentation_WITH_SCRIPT.pptx` 
 - `docs/DS402_Final_Project_Report.pdf`
