@@ -5,7 +5,7 @@ This repository contains two completed class projects:
 1. **Student Assignment Reminder Workflow** built in local n8n.
 2. **Secure Student Feedback Analysis Agent** built in Python with Streamlit, DistilBERT, and the OpenAI Agents SDK.
 
-Both projects use synthetic classroom data. They are demonstrations only and must not be used to make decisions about real students.
+The n8n project reads the owner's private Canvas calendar feed. The feedback project uses synthetic classroom comments and must not be used to make decisions about real students.
 
 ## Contributor
 
@@ -13,7 +13,7 @@ Ibrahim Khatib — project owner, developer, tester, and presenter.
 
 ## Project 1: n8n Assignment Reminder
 
-The workflow loads sample assignments, validates required fields, calculates urgency, uses one low-cost OpenAI call for an urgent reminder, provides a deterministic fallback, and produces an execution summary. It runs locally in Docker and does not require an n8n Cloud subscription.
+The workflow reads upcoming events from a private Canvas calendar feed, parses assignment details, validates required fields, calculates urgency, and uses one low-cost OpenAI call for a concise reminder. It provides separate fallbacks for an unavailable calendar or model request and produces an execution summary. It runs locally in Docker and does not require an n8n Cloud subscription.
 
 Files:
 
@@ -38,7 +38,7 @@ pip install -r requirements.txt
 cp .env.example .env.local
 ```
 
-Add your own `OPENAI_API_KEY` to `.env.local`. Never commit the real key.
+Add your own `OPENAI_API_KEY` and private `CANVAS_ICAL_URL` to `.env.local`. Never commit either value. Treat the calendar URL like a password because anyone who has it may be able to read the feed.
 
 Run the web application:
 
@@ -60,10 +60,10 @@ Run all automated tests:
 pytest -q
 ```
 
-
 ## Security and cost controls
 
 - API keys stay in ignored environment files or n8n credentials.
+- The private Canvas feed URL stays in the ignored local environment file and never appears in the workflow export or submission ZIP.
 - The agent receives redacted, structured results rather than raw personal information.
 - Inputs are limited to 100 comments and 500 characters per comment.
 - The model is asked to use a read-only analysis tool and cannot modify records.
@@ -89,5 +89,5 @@ See `docs/architecture.md`, `docs/demo_script.md`, and `docs/evaluation.md` for 
 
 Final submission documents:
 
-- `docs/DS402_Final_Project_Presentation_WITH_SCRIPT.pptx` 
+- `docs/DS402_Final_Project_Presentation_WITH_SCRIPT.pptx`
 - `docs/DS402_Final_Project_Report.pdf`

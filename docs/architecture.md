@@ -5,11 +5,13 @@
 ```text
 Manual Trigger
     |
-Load Synthetic Assignments
+Fetch Canvas Calendar
+    |
+Parse Canvas Assignments
     |
 Validate and Prioritize
     |
-Select Urgent Assignment
+Select Next Assignment
     |
 OpenAI Reminder (optional)
     |
@@ -18,7 +20,7 @@ Safe Reminder Output
 Execution Summary
 ```
 
-The workflow runs in local Docker. It validates records before any model call, selects only the most urgent synthetic assignment, and uses a deterministic fallback if the API is unavailable. The final node returns the record totals, rejected-record details, urgency counts, reminder text, and execution timestamp.
+The workflow runs in local Docker. It reads the owner's private Canvas iCal feed from an ignored environment variable, converts upcoming calendar events into assignment records, and validates the records before any model call. It selects the next valid deadline and uses a deterministic fallback if OpenAI is unavailable. A separate fallback keeps the workflow demonstrable if the calendar feed cannot be reached. The final node returns the data source, record totals, rejected-record details, urgency counts, reminder text, and execution timestamp.
 
 ## Project 2: feedback analysis agent
 

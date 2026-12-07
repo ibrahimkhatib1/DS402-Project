@@ -1,5 +1,5 @@
 {
-  "name": "Student Assignment Reminder and Support",
+  "name": "Canvas Assignment Reminder and Support",
   "nodes": [
     {
       "parameters": {},
@@ -11,13 +11,32 @@
     },
     {
       "parameters": {
-        "jsCode": "const now = new Date();\nconst due = (days) => { const d = new Date(now); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };\nreturn [\n  { json: { title: 'Final project presentation', course: 'DS402', due_date: due(2), status: 'not submitted' } },\n  { json: { title: 'Workflow reflection', course: 'DS402', due_date: due(6), status: 'not submitted' } },\n  { json: { title: 'Source-code ZIP submission', course: 'DS402', due_date: due(12), status: 'not submitted' } },\n  { json: { title: '', course: 'DS402', due_date: 'not-a-date', status: 'not submitted' } }\n];"
+        "url": "={{ $env.CANVAS_ICAL_URL }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
       },
       "id": "d1c0d12e-3afd-45df-80e1-b605277b3c86",
-      "name": "Load Synthetic Assignments",
+      "name": "Fetch Canvas Calendar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-470, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $json || {};\nconst raw = typeof payload === 'string' ? payload : (payload.data || payload.body || Object.values(payload).find(value => typeof value === 'string' && value.includes('BEGIN:VCALENDAR')) || '');\nconst now = new Date();\nconst windowEnd = new Date(now.getTime() + 30 * 86400000);\nconst unescapeIcs = (value = '') => value.replace(/\\\\n/gi, ' ').replace(/\\\\,/g, ',').replace(/\\\\;/g, ';').replace(/\\\\\\\\/g, '\\\\').trim();\nconst property = (block, name) => { const match = block.match(new RegExp('^' + name + '(?:;[^:]*)?:(.*)$', 'mi')); return match ? match[1].trim() : ''; };\nconst parseStart = (value) => {\n  if (/^\\d{8}$/.test(value)) return new Date(+value.slice(0,4), +value.slice(4,6)-1, +value.slice(6,8), 23, 59, 59);\n  const match = value.match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})(Z?)$/);\n  if (!match) return null;\n  const [, y, mo, d, h, mi, s, z] = match;\n  return z ? new Date(Date.UTC(+y, +mo-1, +d, +h, +mi, +s)) : new Date(+y, +mo-1, +d, +h, +mi, +s);\n};\nconst formatDate = (date) => { const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date); const values = Object.fromEntries(parts.map(part => [part.type, part.value])); return values.year + '-' + values.month + '-' + values.day; };\nlet assignments = [];\nif (raw.includes('BEGIN:VCALENDAR')) {\n  const unfolded = raw.replace(/\\r?\\n[ \\t]/g, '');\n  assignments = unfolded.split('BEGIN:VEVENT').slice(1).map(chunk => chunk.split('END:VEVENT')[0]).map(block => {\n    const summary = unescapeIcs(property(block, 'SUMMARY'));\n    const start = parseStart(property(block, 'DTSTART'));\n    const courseMatch = summary.match(/\\[([^\\]]+)\\]\\s*$/);\n    return { title: summary.replace(/\\s*\\[[^\\]]+\\]\\s*$/, '').trim(), course: courseMatch ? courseMatch[1] : 'Canvas', due_date: start ? formatDate(start) : '', due_at: start ? start.toISOString() : null, status: 'scheduled', source: 'Canvas calendar', canvas_url: unescapeIcs(property(block, 'URL')), _start: start };\n  }).filter(row => row.title && row._start && row._start >= now && row._start <= windowEnd).sort((a,b) => a._start - b._start).map(({ _start, ...row }) => row);\n}\nif (!assignments.length) { const due = new Date(now.getTime() + 2 * 86400000).toISOString().slice(0,10); assignments = [{ title: 'Calendar feed unavailable - demonstration reminder', course: 'DS402', due_date: due, due_at: null, status: 'fallback', source: 'Safe sample fallback', canvas_url: null }]; }\nreturn assignments.map(row => ({ json: row }));"
+      },
+      "id": "5b7a1328-3c70-4e02-9894-6c201956be5b",
+      "name": "Parse Canvas Assignments",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-470, 80]
+      "position": [-300, 80]
     },
     {
       "parameters": {
@@ -27,17 +46,17 @@
       "name": "Validate and Prioritize",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-220, 80]
+      "position": [-90, 80]
     },
     {
       "parameters": {
-        "jsCode": "const valid = items.filter(item => item.json.valid);\nconst urgent = valid.filter(item => item.json.urgency === 'urgent').sort((a,b) => a.json.days_until_due - b.json.days_until_due)[0];\nif (!urgent) return [{ json: { title: 'No urgent assignment', due_date: null, days_until_due: null, prompt: 'Write a concise reminder that no assignment is due within three days.' } }];\nconst row = urgent.json;\nreturn [{ json: { ...row, prompt: `Write one concise course reminder using only these facts: assignment=${row.title}; course=${row.course}; due_date=${row.due_date}; days_until_due=${row.days_until_due}. Do not add policies or facts. Use no more than 45 words.` } }];"
+        "jsCode": "const next = items.filter(item => item.json.valid && item.json.days_until_due >= 0).sort((a,b) => a.json.days_until_due - b.json.days_until_due)[0];\nif (!next) return [{ json: { title: 'No upcoming assignment', due_date: null, days_until_due: null, source: 'Canvas calendar', prompt: 'Write a concise reminder that no upcoming assignment is currently available.' } }];\nconst row = next.json;\nreturn [{ json: { ...row, prompt: `Write one concise course reminder using only these facts: assignment=${row.title}; course=${row.course}; due_date=${row.due_date}; days_until_due=${row.days_until_due}. Do not add policies or facts. Use no more than 45 words.` } }];"
       },
       "id": "e2472b5c-ff1f-427d-ad7f-b313adfa2a3f",
-      "name": "Select Urgent Assignment",
+      "name": "Select Next Assignment",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [30, 80]
+      "position": [150, 80]
     },
     {
       "parameters": {
@@ -74,42 +93,45 @@
       "name": "OpenAI Reminder (Optional)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [300, 80],
+      "position": [410, 80],
       "continueOnFail": true
     },
     {
       "parameters": {
-        "jsCode": "const source = $('Select Urgent Assignment').first().json;\nlet aiText = '';\nconst response = $json || {};\nif (typeof response.output_text === 'string') aiText = response.output_text.trim();\nif (!aiText && Array.isArray(response.output)) {\n  for (const output of response.output) {\n    for (const content of output.content || []) {\n      if (content.type === 'output_text' && content.text) aiText += content.text;\n    }\n  }\n}\nconst fallback = source.days_until_due == null\n  ? 'You have no assignment due within the next three days.'\n  : `Reminder: ${source.title} for ${source.course} is due ${source.due_date}, in ${source.days_until_due} day(s).`;\nreturn [{ json: { assignment: source.title, due_date: source.due_date, urgency: source.urgency || 'none', reminder: aiText.trim() || fallback, ai_used: Boolean(aiText.trim()), fallback_used: !aiText.trim(), api_error: response.error?.message || null } }];"
+        "jsCode": "const source = $('Select Next Assignment').first().json;\nlet aiText = '';\nconst response = $json || {};\nif (typeof response.output_text === 'string') aiText = response.output_text.trim();\nif (!aiText && Array.isArray(response.output)) {\n  for (const output of response.output) {\n    for (const content of output.content || []) {\n      if (content.type === 'output_text' && content.text) aiText += content.text;\n    }\n  }\n}\nconst fallback = source.days_until_due == null ? 'You have no upcoming assignment in the current calendar window.' : `Reminder: ${source.title} for ${source.course} is due ${source.due_date}, in ${source.days_until_due} day(s).`;\nreturn [{ json: { assignment: source.title, course: source.course || null, due_date: source.due_date, urgency: source.urgency || 'none', data_source: source.source || 'unknown', reminder: aiText.trim() || fallback, ai_used: Boolean(aiText.trim()), fallback_used: !aiText.trim(), api_error: response.error?.message || null } }];"
       },
       "id": "0cd5451d-e710-41e4-bee4-346520e02716",
       "name": "Safe Reminder Output",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [560, 80]
+      "position": [670, 80]
     },
     {
       "parameters": {
-        "jsCode": "const rows = $('Validate and Prioritize').all().map(item => item.json);\nconst reminder = $('Safe Reminder Output').first().json;\nconst valid = rows.filter(row => row.valid);\nconst invalid = rows.filter(row => !row.valid);\nreturn [{ json: { workflow: 'Student Assignment Reminder and Support', executed_at: new Date().toISOString(), total_records: rows.length, valid_records: valid.length, rejected_records: invalid.length, rejected_details: invalid.map(row => ({ record_number: row.record_number, errors: row.validation_errors })), urgency_counts: valid.reduce((acc, row) => { acc[row.urgency] = (acc[row.urgency] || 0) + 1; return acc; }, {}), reminder } }];"
+        "jsCode": "const rows = $('Validate and Prioritize').all().map(item => item.json);\nconst reminder = $('Safe Reminder Output').first().json;\nconst valid = rows.filter(row => row.valid);\nconst invalid = rows.filter(row => !row.valid);\nreturn [{ json: { workflow: 'Canvas Assignment Reminder and Support', executed_at: new Date().toISOString(), data_source: valid[0]?.source || 'unknown', total_records: rows.length, valid_records: valid.length, rejected_records: invalid.length, rejected_details: invalid.map(row => ({ record_number: row.record_number, errors: row.validation_errors })), urgency_counts: valid.reduce((acc, row) => { acc[row.urgency] = (acc[row.urgency] || 0) + 1; return acc; }, {}), reminder } }];"
       },
       "id": "b7b1e399-cafb-419d-828c-68c22e82c978",
       "name": "Execution Summary",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [820, 80]
+      "position": [930, 80]
     }
   ],
   "pinData": {},
   "connections": {
     "Manual Trigger": {
-      "main": [[{"node": "Load Synthetic Assignments", "type": "main", "index": 0}]]
+      "main": [[{"node": "Fetch Canvas Calendar", "type": "main", "index": 0}]]
     },
-    "Load Synthetic Assignments": {
+    "Fetch Canvas Calendar": {
+      "main": [[{"node": "Parse Canvas Assignments", "type": "main", "index": 0}]]
+    },
+    "Parse Canvas Assignments": {
       "main": [[{"node": "Validate and Prioritize", "type": "main", "index": 0}]]
     },
     "Validate and Prioritize": {
-      "main": [[{"node": "Select Urgent Assignment", "type": "main", "index": 0}]]
+      "main": [[{"node": "Select Next Assignment", "type": "main", "index": 0}]]
     },
-    "Select Urgent Assignment": {
+    "Select Next Assignment": {
       "main": [[{"node": "OpenAI Reminder (Optional)", "type": "main", "index": 0}]]
     },
     "OpenAI Reminder (Optional)": {

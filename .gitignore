@@ -8,6 +8,7 @@ __pycache__/
 .streamlit/
 .presentation-build/
 .report-build/
+.n8n-build/
 tmp/
 model-cache/
 outputs/

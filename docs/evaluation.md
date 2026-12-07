@@ -5,25 +5,27 @@
 | Requirement | Verification |
 |---|---|
 | n8n imports successfully | Passed in local n8n 2.47.3 |
-| n8n runs end to end | Passed; workflow displayed “Workflow executed successfully” |
-| Invalid assignment data fails safely | Passed; 3 valid records and 1 rejected record |
+| Canvas calendar connection | Passed; the private feed returned five upcoming items in the 30-day window |
+| n8n runs end to end | Passed on December 7, 2026; all eight nodes completed successfully |
+| Assignment validation | Passed; five live calendar items were valid and none were rejected |
+| Next deadline selection | Passed; Oral Presentation due December 10, 2026 was selected |
 | Feedback app works without OpenAI | Passed with both DistilBERT and deterministic fallback paths |
 | Three sentiment classes are available | Passed in automated tests |
 | Identifiers are removed | Passed for email, phone, and two student-ID wordings |
 | Agent uses only approved data | Implemented as one read-only function tool |
-| Automated tests | 6 passed |
+| Automated tests | 8 passed |
 | Repository contains no secret | Verified before packaging |
 
 ## Model evaluation
 
 The real local DistilBERT run analyzed 12 synthetic comments: 4 negative, 0 neutral, and 8 positive, with 56.3% average confidence. The most common themes were Course content (6), Clarity (4), and Workload (4). The public DistilBERT model is a general multilingual sentiment model, not a model trained specifically on this course. Mixed sentiment, sarcasm, and apparently neutral statements remain known limitations.
 
-The OpenAI reminder path was verified successfully with `gpt-5-mini`. The final n8n run returned generated reminder text with `ai_used: true`, `fallback_used: false`, and no API error. Both applications still preserve a tested local or deterministic fallback for an expired key or unavailable network.
+The OpenAI reminder path was verified successfully with `gpt-5-mini`. The final n8n run read five live Canvas items, counted three as urgent and two as upcoming, and selected the closest deadline. It returned generated reminder text with `ai_used: true`, `fallback_used: false`, and no API error. The calendar and model stages each preserve a deterministic fallback for an expired link, invalid key, or unavailable network.
 
 ## Success criteria
 
 - Both projects run locally from documented commands.
-- The n8n workflow produces a reminder and execution summary.
+- The n8n workflow retrieves live Canvas calendar items and produces a reminder and execution summary.
 - The feedback app analyzes the provided sample and redacts identifiers.
 - The optional agent report uses one bounded OpenAI request.
 - All unit tests pass.
@@ -31,4 +33,4 @@ The OpenAI reminder path was verified successfully with `gpt-5-mini`. The final 
 
 ## Responsible-use statement
 
-All data is synthetic. The projects support classroom demonstration and should not be used to evaluate, rank, discipline, or make decisions about real students.
+The n8n workflow uses the project owner's real course-calendar metadata with consent. The private feed link remains local and excluded from source files. The feedback project uses synthetic comments and should not be used to evaluate, rank, discipline, or make decisions about real students.
