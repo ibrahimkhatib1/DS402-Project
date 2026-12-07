@@ -14,6 +14,7 @@ services:
       - TZ=America/New_York
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
       - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
     volumes:
       - n8n_data:/home/node/.n8n
