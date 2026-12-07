@@ -59,7 +59,7 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/json",
-        "body": "={{ JSON.stringify({ model: 'gpt-5-mini', input: $json.prompt, max_output_tokens: 120 }) }}",
+        "body": "={{ JSON.stringify({ model: 'gpt-5-mini', input: $json.prompt, reasoning: { effort: 'low' }, text: { verbosity: 'low' }, max_output_tokens: 300 }) }}",
         "options": {
           "response": {
             "response": {
