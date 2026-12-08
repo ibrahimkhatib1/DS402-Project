@@ -1,8 +1,15 @@
-"""Streamlit interface for the Secure Student Feedback Analysis Agent."""
+"""Streamlit interface for reviewing course feedback."""
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import os
+import re
+import sqlite3
+from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -10,132 +17,257 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from feedback_agent.analysis import (
+    ActionRecommendation,
+    AnalysisResult,
+    CommentResult,
     RuleBasedSentimentAnalyzer,
     TransformerSentimentAnalyzer,
     analyze_feedback,
-    build_agent_snapshot,
 )
 from feedback_agent.report_agent import generate_report
+from feedback_agent.security import redact_pii, validate_comments
 
 
 ROOT = Path(__file__).parent
 load_dotenv(ROOT / ".env.local", override=False)
+HISTORY_PATH = ROOT / ".feedback-history.sqlite3"
 
-st.set_page_config(page_title="Secure Feedback Agent", page_icon="🧭", layout="wide")
-st.title("Secure Student Feedback Analysis Agent")
-st.caption("Synthetic classroom demonstration — not for decisions about real students")
+st.set_page_config(page_title="Feedback Agent", layout="centered")
 
 
-@st.cache_resource(show_spinner="Loading the DistilBERT sentiment model…")
+def history_connection():
+    connection = sqlite3.connect(HISTORY_PATH)
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY, "
+        "created TEXT NOT NULL, analysis TEXT NOT NULL, report TEXT)"
+    )
+    return connection
+
+
+def save_review(analysis: AnalysisResult) -> int:
+    payload = analysis.to_dict()
+    for comment in payload["comments"]:
+        comment["original_feedback"] = comment["redacted_feedback"]
+    with closing(history_connection()) as connection, connection:
+        cursor = connection.execute(
+            "INSERT INTO reviews (created, analysis) VALUES (?, ?)",
+            (datetime.now().isoformat(timespec="seconds"), json.dumps(payload)),
+        )
+        return cursor.lastrowid
+
+
+def open_review(review_id: int) -> None:
+    with closing(history_connection()) as connection:
+        row = connection.execute(
+            "SELECT analysis, report FROM reviews WHERE id = ?", (review_id,)
+        ).fetchone()
+    if row is None:
+        return
+    payload = json.loads(row[0])
+    payload["comments"] = [CommentResult(**item) for item in payload["comments"]]
+    payload["action_plan"] = [ActionRecommendation(**item) for item in payload["action_plan"]]
+    st.session_state.update(
+        analysis=AnalysisResult(**payload),
+        agent_report=json.loads(row[1]) if row[1] else None,
+        review_id=review_id,
+    )
+
+
+def new_chat() -> None:
+    for key in ("analysis", "agent_report", "review_id"):
+        st.session_state.pop(key, None)
+    st.session_state.composer_version = st.session_state.get("composer_version", 0) + 1
+
+
+st.title("Feedback Agent")
+st.caption("Turn feedback from your professor into a revision plan.")
+
+
+@st.cache_resource(show_spinner=False)
 def transformer_analyzer() -> TransformerSentimentAnalyzer:
     analyzer = TransformerSentimentAnalyzer()
     analyzer._load()
     return analyzer
 
 
-def sample_frame() -> pd.DataFrame:
-    return pd.read_csv(ROOT / "data" / "student_feedback_sample.csv")
+def text_comments(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
-with st.sidebar:
-    st.header("Controls")
-    use_transformer = st.toggle("Use DistilBERT", value=True)
-    st.write("The Transformer runs locally. The OpenAI API is called only when you generate the report.")
-    st.divider()
-    st.subheader("Security")
-    st.write("• Redacts email, phone, and student ID patterns")
-    st.write("• Limits each batch to 100 comments")
-    st.write("• Gives the report agent only redacted evidence")
-    st.write("• Uses a read-only tool")
+def attachment_comments(file) -> list[str]:
+    raw = file.getvalue()
+    if len(raw) > 1024 * 1024:
+        raise ValueError("Choose a file under 1 MB.")
+    content = raw.decode("utf-8-sig")
+    extension = Path(file.name).suffix.lower()
+    if extension in {".txt", ".md"}:
+        return text_comments(content)
+    if extension != ".csv":
+        raise ValueError("Attach a TXT, Markdown, or CSV file.")
+    rows = [row for row in csv.reader(io.StringIO(content), strict=True) if any(cell.strip() for cell in row)]
+    if not rows:
+        return []
+    headers = {"feedback", "comment", "comments", "response", "responses", "text"}
+    column = next((index for index, value in enumerate(rows[0]) if value.strip().lower() in headers), None)
+    if column is not None:
+        return [row[column].strip() for row in rows[1:] if len(row) > column and row[column].strip()]
+    if all(len(row) == 1 for row in rows):
+        return [row[0].strip() for row in rows]
+    raise ValueError("For a CSV with several columns, label the text column Comments, Response, Text, or Feedback.")
 
-uploaded = st.file_uploader("Upload a CSV containing a `feedback` column", type=["csv"])
-if uploaded:
-    frame = pd.read_csv(uploaded)
-else:
-    frame = sample_frame()
 
-if "feedback" not in frame.columns:
-    st.error("The CSV must contain a column named `feedback`.")
-    st.stop()
+composer = st.container()
+with composer:
+    submission = st.chat_input(
+        "Paste feedback from your professor or attach a file",
+        key=f"feedback_{st.session_state.get('composer_version', 0)}",
+        accept_file=True,
+        file_type=["txt", "md", "csv"],
+        max_chars=50_000,
+        max_upload_size=1,
+    )
+    st.caption("To include your work, add My submission: on a new line, then paste an excerpt. Attach TXT, Markdown, or CSV files containing feedback.")
+    st.caption("OpenAI receives a redacted excerpt of your feedback and any work you include. Remove private details before submitting.")
+    with st.expander("Upload a file directly"):
+        direct_attachment = st.file_uploader(
+            "Choose a TXT, Markdown, or CSV file",
+            type=["txt", "md", "csv"],
+            key=f"direct_{st.session_state.get('composer_version', 0)}",
+        )
+        submit_attachment = st.button("Analyze file", disabled=direct_attachment is None)
+    use_sample = st.button("Try sample feedback", type="tertiary")
 
-st.subheader("Input feedback")
-edited = st.data_editor(frame[["feedback"]], width="stretch", num_rows="dynamic")
-
-if st.button("Analyze feedback", type="primary"):
-    comments = edited["feedback"].dropna().astype(str).tolist()
+if submission is not None or use_sample or submit_attachment:
+    st.session_state.pop("analysis", None)
+    st.session_state.pop("agent_report", None)
+    st.session_state.pop("review_id", None)
     try:
-        if use_transformer:
-            try:
-                analyzer = transformer_analyzer()
-            except Exception as exc:
-                st.warning(f"DistilBERT could not load, so the offline fallback is used: {exc}")
-                analyzer = RuleBasedSentimentAnalyzer()
+        work_excerpt = ""
+        if use_sample:
+            comments = ["Your comparison is clear, but the conclusion claims one model is better without citing the evaluation results. Explain what the test measured and qualify the conclusion."]
+            work_excerpt = "Model A is clearly better than Model B. It should be used for all student feedback."
+        elif submit_attachment:
+            comments = attachment_comments(direct_attachment)
         else:
-            analyzer = RuleBasedSentimentAnalyzer()
-        st.session_state.analysis = analyze_feedback(comments, analyzer=analyzer)
-        st.session_state.pop("agent_report", None)
-    except Exception as exc:
+            feedback_text, *work = re.split(
+                r"(?im)^My submission:[ \t]*", submission.text or "", maxsplit=1
+            )
+            work_excerpt = work[0].strip() if work else ""
+            comments = text_comments(feedback_text)
+            for attachment in submission.files or []:
+                comments.extend(attachment_comments(attachment))
+        comments = validate_comments(comments)
+        with st.spinner("Reviewing feedback…"):
+            try:
+                analysis = analyze_feedback(comments, analyzer=transformer_analyzer())
+            except Exception:
+                analysis = analyze_feedback(comments, analyzer=RuleBasedSentimentAnalyzer())
+        st.session_state.analysis = analysis
+        st.session_state.review_id = save_review(analysis)
+        if os.getenv("OPENAI_API_KEY"):
+            try:
+                with st.spinner("Writing your reply…"):
+                    comments = list(dict.fromkeys(row.redacted_feedback for row in analysis.comments))
+                    redacted_work, _ = redact_pii(work_excerpt)
+                    report = generate_report(json.dumps({
+                        "comments": comments[:12],
+                        "submission_excerpt": redacted_work[:4000],
+                    }))
+                with closing(history_connection()) as connection, connection:
+                    connection.execute(
+                        "UPDATE reviews SET report = ? WHERE id = ?",
+                        (json.dumps(report), st.session_state.review_id),
+                    )
+                st.session_state.agent_report = report
+            except Exception:
+                st.info("The AI reply is unavailable. Here are local suggestions.")
+    except UnicodeDecodeError:
+        st.error("Save your attachment as UTF-8 and try again.")
+    except (ValueError, csv.Error) as exc:
         st.error(str(exc))
 
+with st.sidebar:
+    st.header("Chat history")
+    st.button("New chat", on_click=new_chat, width="stretch")
+    with closing(history_connection()) as connection:
+        reviews = connection.execute("SELECT id, created, analysis FROM reviews ORDER BY id DESC").fetchall()
+    if not reviews:
+        st.caption("Your feedback reviews will appear here.")
+    for review_id, created, payload in reviews:
+        plan = json.loads(payload)["action_plan"]
+        topic = plan[0]["theme"] if plan and plan[0]["theme"] != "Other" else "Feedback review"
+        date = datetime.fromisoformat(created).strftime("%b %d, %I:%M %p")
+        st.button(
+            f"{topic} · {date}",
+            key=f"review_{review_id}",
+            type="primary" if review_id == st.session_state.get("review_id") else "tertiary",
+            on_click=open_review,
+            args=(review_id,),
+            width="stretch",
+        )
+
+def student_steps(comment: str) -> list[str]:
+    normalized = comment.casefold()
+    rules = [
+        (r"\b(deadlines?|due dates?|same day|workload|overwhelmed)\b",
+         "List the tasks and due dates, then choose the smallest step you can finish today. If deadlines conflict, ask the instructor which task to prioritize."),
+        (r"\b(broken|won.t load|access denied|can.t access|error message)\b",
+         "Record the page or link and the exact error. Send those details to course support and ask for an alternate way to access the material."),
+        (r"\b(grades?|grading|rubric|marks?)\b",
+         "Compare the returned work with the rubric. Bring one specific criterion or example to office hours and ask what a stronger response would look like."),
+        (r"\b(rushed|too fast|pace|fell behind)\b",
+         "Mark the first point where you lost track. Revisit that portion and bring one question or practice attempt to office hours."),
+        (r"\b(unclear|confus\w*|don.t understand|didn.t understand|instructions|examples?)\b",
+         "Pick the exact instruction or concept you could not follow. Show what you tried and ask for one worked example or clarification."),
+    ]
+    steps = [step for pattern, step in rules if re.search(pattern, normalized)]
+    return steps[:2] or [
+        "Pick one concrete detail from this comment. If something helped, reuse it in your next study session. If it blocked you, describe where you got stuck and ask for help with that step."
+    ]
+
+
 analysis = st.session_state.get("analysis")
-if analysis:
-    negative, neutral, positive = st.columns(3)
-    negative.metric("Negative", analysis.sentiment_counts["negative"])
-    neutral.metric("Neutral", analysis.sentiment_counts["neutral"])
-    positive.metric("Positive", analysis.sentiment_counts["positive"])
-    st.caption(f"Backend: {analysis.backend} | Average confidence: {analysis.average_confidence:.1%}")
-
-    rows = [
-        {
-            "Redacted feedback": item.redacted_feedback,
-            "Sentiment": item.sentiment.title(),
-            "Confidence": item.confidence,
-            "Themes": ", ".join(item.themes),
-            "Redactions": ", ".join(item.redactions) or "None",
-        }
-        for item in analysis.comments
-    ]
-    results_frame = pd.DataFrame(rows)
-    left, right = st.columns([2, 1])
-    with left:
-        st.subheader("Comment analysis")
-        st.dataframe(results_frame, width="stretch", hide_index=True)
-    with right:
-        st.subheader("Recurring themes")
-        st.bar_chart(pd.Series(analysis.theme_counts, name="Comments"))
-
-    st.subheader("Recommended action plan")
-    st.caption("Evidence-linked suggestions for instructor review; they are not automatic decisions.")
-    action_rows = [
-        {
-            "Priority": item.priority,
-            "Feedback theme": item.theme,
-            "Evidence": item.evidence,
-            "Suggested steps": " ".join(f"{index}. {step}" for index, step in enumerate(item.steps, 1)),
-        }
-        for item in analysis.action_plan
-    ]
-    st.dataframe(pd.DataFrame(action_rows), width="stretch", hide_index=True)
-
-    st.download_button(
-        "Download analyzed CSV",
-        results_frame.to_csv(index=False),
-        file_name="feedback_analysis.csv",
-        mime="text/csv",
+report = st.session_state.get("agent_report")
+if analysis and report:
+    st.divider()
+    formatted = re.sub(
+        r"(?im)^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?(Main points|Ways to take action)"
+        r"(?:\*\*)?[ \t]*:?(?:\*\*)?[ \t]*",
+        lambda match: f"\n\n### {match[1]}\n\n",
+        report["report"],
     )
+    st.markdown(formatted.strip())
+elif analysis:
+    st.divider()
+    st.subheader("Main points")
+    selected = list(dict.fromkeys(item.redacted_feedback for item in analysis.comments))[:3]
+    st.caption("Highlights from the first three distinct comments.")
+    for comment in selected:
+        st.text(f"• {comment}")
 
-    st.subheader("Grounded AI report")
-    if not os.getenv("OPENAI_API_KEY"):
-        st.info("Configure OPENAI_API_KEY to enable the optional report agent.")
-    elif st.button("Generate AI report"):
-        try:
-            with st.spinner("The report agent is reading the redacted analysis…"):
-                st.session_state.agent_report = generate_report(build_agent_snapshot(analysis))
-        except Exception as exc:
-            st.error(f"The report could not be generated: {exc}")
+    st.subheader("Ways to take action")
+    for index, comment in enumerate(selected, 1):
+        with st.container(border=True):
+            st.markdown(f"**For point {index}**")
+            st.markdown("\n".join(f"{number}. {step}" for number, step in enumerate(student_steps(comment), 1)))
 
-    if st.session_state.get("agent_report"):
-        report = st.session_state.agent_report
-        st.markdown(report["report"])
-        with st.expander("Execution audit"):
+if analysis:
+    with st.expander("Analysis details"):
+        counts = analysis.sentiment_counts
+        st.caption(f"{counts['positive']} positive · {counts['neutral']} neutral · {counts['negative']} negative")
+        st.caption(f"{analysis.backend} · Average confidence {analysis.average_confidence:.1%}")
+        rows = [
+            {
+                "Redacted feedback": item.redacted_feedback,
+                "Sentiment": item.sentiment.title(),
+                "Confidence": item.confidence,
+                "Themes": ", ".join(item.themes),
+            }
+            for item in analysis.comments
+        ]
+        results = pd.DataFrame(rows)
+        st.dataframe(results, width="stretch", hide_index=True)
+        st.download_button("Download analyzed CSV", results.to_csv(index=False), "feedback_analysis.csv", "text/csv")
+
+        if report:
             st.json({"model": report["model"], "tool_calls": report["tool_audit"]})

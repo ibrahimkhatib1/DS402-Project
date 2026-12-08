@@ -1,5 +1,6 @@
 .env
 .env.local
+.feedback-history.sqlite3*
 .venv/
 .model_cache/
 __pycache__/

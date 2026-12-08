@@ -25,7 +25,7 @@ Files:
 
 The Streamlit app accepts pasted feedback or a CSV file. It redacts common identifiers, classifies each comment as negative, neutral, or positive with a DistilBERT model, identifies recurring themes, builds an evidence-linked action plan, and lets an OpenAI agent create a short grounded report from the redacted analysis.
 
-The OpenAI call occurs only when the user selects **Generate AI report**. This keeps the demonstration inexpensive. The application still performs local sentiment and theme analysis without an API call.
+Students paste feedback from a professor or attach a TXT, Markdown, or CSV file. To include an excerpt of their work, they add `My submission:` on its own line and paste the excerpt below. With an API key, each new review automatically generates brief revision advice. The app saves replies in local chat history and uses local suggestions when OpenAI is unavailable.
 
 ## Quick start
 
