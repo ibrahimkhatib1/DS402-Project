@@ -23,6 +23,49 @@ THEMES: dict[str, set[str]] = {
     "Course content": {"lecture", "topic", "material", "lab", "lesson", "content"},
 }
 
+ACTION_LIBRARY: dict[str, list[str]] = {
+    "Clarity": [
+        "Rewrite the most confusing instructions in plain language.",
+        "Add one completed example or model response.",
+        "Use a short comprehension check before the next assignment.",
+    ],
+    "Workload": [
+        "Compare the estimated workload with the learning objective.",
+        "Break large assignments into smaller milestones.",
+        "Publish major deadlines together so students can plan ahead.",
+    ],
+    "Pace": [
+        "Identify the topics students describe as rushed or slow.",
+        "Adjust the next lesson's pacing or add a short review.",
+        "Check understanding before moving to the next topic.",
+    ],
+    "Assessment": [
+        "Review the rubric and grading expectations for unclear criteria.",
+        "Share an example that demonstrates the expected quality.",
+        "Explain common mistakes before the next assessment.",
+    ],
+    "Support": [
+        "Clarify where and when students can ask for help.",
+        "Group recurring questions into a short FAQ or review activity.",
+        "Follow up with the class after the support change is introduced.",
+    ],
+    "Technology": [
+        "Test the reported link, platform, or software issue.",
+        "Provide a backup access method when possible.",
+        "Post a brief troubleshooting guide for common failures.",
+    ],
+    "Course content": [
+        "Review the topics receiving the most feedback.",
+        "Add another explanation, example, or practice activity.",
+        "Ask students whether the change improved understanding.",
+    ],
+    "Other": [
+        "Review the comments manually to identify a more specific pattern.",
+        "Ask one focused follow-up question before making a change.",
+        "Document the response and check whether the issue continues.",
+    ],
+}
+
 POSITIVE = {"clear", "helpful", "useful", "great", "good", "excellent", "understood", "learned", "organized"}
 NEGATIVE = {"confusing", "unclear", "difficult", "bad", "frustrating", "rushed", "broken", "late", "heavy"}
 
@@ -98,12 +141,21 @@ class CommentResult:
 
 
 @dataclass
+class ActionRecommendation:
+    theme: str
+    priority: str
+    evidence: str
+    steps: list[str]
+
+
+@dataclass
 class AnalysisResult:
     comments: list[CommentResult]
     sentiment_counts: dict[str, int]
     theme_counts: dict[str, int]
     average_confidence: float
     backend: str
+    action_plan: list[ActionRecommendation]
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -113,6 +165,30 @@ def extract_themes(text: str) -> list[str]:
     tokens = {token.strip(".,!?;:'\"()[]").lower() for token in text.split()}
     matches = [theme for theme, words in THEMES.items() if tokens & words]
     return matches or ["Other"]
+
+
+def build_action_plan(results: list[CommentResult], limit: int = 3) -> list[ActionRecommendation]:
+    """Create transparent, evidence-linked next steps from the strongest themes."""
+    totals = Counter(theme for row in results for theme in row.themes)
+    negative = Counter(
+        theme for row in results if row.sentiment == "negative" for theme in row.themes
+    )
+    ranked = sorted(totals, key=lambda theme: (-negative[theme], -totals[theme], theme))[:limit]
+    plan: list[ActionRecommendation] = []
+    for theme in ranked:
+        negative_count = negative[theme]
+        total_count = totals[theme]
+        priority = "High" if negative_count >= 2 else "Medium" if negative_count or total_count >= 3 else "Review"
+        evidence = f"{total_count} comment(s) mention this theme; {negative_count} are classified as negative."
+        plan.append(
+            ActionRecommendation(
+                theme=theme,
+                priority=priority,
+                evidence=evidence,
+                steps=ACTION_LIBRARY.get(theme, ACTION_LIBRARY["Other"]),
+            )
+        )
+    return plan
 
 
 def analyze_feedback(comments: list[str], analyzer: SentimentAnalyzer | None = None) -> AnalysisResult:
@@ -142,6 +218,7 @@ def analyze_feedback(comments: list[str], analyzer: SentimentAnalyzer | None = N
         theme_counts=dict(theme_counts.most_common()),
         average_confidence=round(average, 4),
         backend=classifier.backend_name,
+        action_plan=build_action_plan(results),
     )
 
 
@@ -151,6 +228,7 @@ def build_agent_snapshot(result: AnalysisResult) -> str:
         "sentiment_counts": result.sentiment_counts,
         "theme_counts": result.theme_counts,
         "average_confidence": result.average_confidence,
+        "action_plan": [asdict(item) for item in result.action_plan],
         "comments": [
             {
                 "feedback": row.redacted_feedback,

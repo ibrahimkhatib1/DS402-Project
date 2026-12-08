@@ -13,8 +13,10 @@
 | Feedback app works without OpenAI | Passed with both DistilBERT and deterministic fallback paths |
 | Three sentiment classes are available | Passed in automated tests |
 | Identifiers are removed | Passed for email, phone, and two student-ID wordings |
+| Action plan | Passed; strongest themes produce prioritized, evidence-linked next steps |
 | Agent uses only approved data | Implemented as one read-only function tool |
-| Automated tests | 8 passed |
+| OpenAI report agent | Passed on December 8, 2026; called the approved snapshot tool once and returned grounded next steps |
+| Automated tests | 9 passed |
 | Repository contains no secret | Verified before packaging |
 
 ## Model evaluation
@@ -23,11 +25,13 @@ The real local DistilBERT run analyzed 12 synthetic comments: 4 negative, 0 neut
 
 The OpenAI reminder path was verified successfully with `gpt-5-mini`. The final n8n run read five live Canvas items, counted three as urgent and two as upcoming, and selected the closest deadline. It returned generated reminder text with `ai_used: true`, `fallback_used: false`, and no API error. The calendar and model stages each preserve a deterministic fallback for an expired link, invalid key, or unavailable network.
 
+The feedback report agent was reverified with `gpt-5-mini` after adding the action plan. It called its single approved tool exactly once and returned Overview, Strongest themes, Recommended next steps, and Limitations sections grounded in the redacted snapshot. The deterministic action plan remains available even when OpenAI is unavailable.
+
 ## Success criteria
 
 - Both projects run locally from documented commands.
 - The n8n workflow retrieves live Canvas calendar items and produces a reminder and execution summary.
-- The feedback app analyzes the provided sample and redacts identifiers.
+- The feedback app analyzes the provided sample, redacts identifiers, and produces evidence-linked action steps.
 - The optional agent report uses one bounded OpenAI request.
 - All unit tests pass.
 - The final ZIP contains source code, workflow JSON, documentation, sample data, and presentation, with no credentials.

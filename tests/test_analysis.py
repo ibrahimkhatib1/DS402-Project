@@ -43,6 +43,24 @@ def test_agent_snapshot_contains_only_redacted_feedback():
     assert "[EMAIL]" in snapshot
     assert "original_feedback" not in snapshot
     assert json.loads(snapshot)["sentiment_counts"]["negative"] == 1
+    assert json.loads(snapshot)["action_plan"][0]["steps"]
+
+
+def test_action_plan_prioritizes_negative_feedback_and_provides_steps():
+    result = analyze_feedback(
+        [
+            "The assignment instructions were confusing.",
+            "The examples were unclear.",
+            "The workload was heavy.",
+            "The lecture content was useful.",
+        ],
+        analyzer=RuleBasedSentimentAnalyzer(),
+    )
+    first = result.action_plan[0]
+    assert first.theme == "Clarity"
+    assert first.priority == "High"
+    assert len(first.steps) == 3
+    assert "negative" in first.evidence
 
 
 def test_batch_limit_is_enforced():

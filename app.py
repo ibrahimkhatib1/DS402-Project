@@ -59,7 +59,7 @@ if "feedback" not in frame.columns:
     st.stop()
 
 st.subheader("Input feedback")
-edited = st.data_editor(frame[["feedback"]], use_container_width=True, num_rows="dynamic")
+edited = st.data_editor(frame[["feedback"]], width="stretch", num_rows="dynamic")
 
 if st.button("Analyze feedback", type="primary"):
     comments = edited["feedback"].dropna().astype(str).tolist()
@@ -99,10 +99,23 @@ if analysis:
     left, right = st.columns([2, 1])
     with left:
         st.subheader("Comment analysis")
-        st.dataframe(results_frame, use_container_width=True, hide_index=True)
+        st.dataframe(results_frame, width="stretch", hide_index=True)
     with right:
         st.subheader("Recurring themes")
         st.bar_chart(pd.Series(analysis.theme_counts, name="Comments"))
+
+    st.subheader("Recommended action plan")
+    st.caption("Evidence-linked suggestions for instructor review; they are not automatic decisions.")
+    action_rows = [
+        {
+            "Priority": item.priority,
+            "Feedback theme": item.theme,
+            "Evidence": item.evidence,
+            "Suggested steps": " ".join(f"{index}. {step}" for index, step in enumerate(item.steps, 1)),
+        }
+        for item in analysis.action_plan
+    ]
+    st.dataframe(pd.DataFrame(action_rows), width="stretch", hide_index=True)
 
     st.download_button(
         "Download analyzed CSV",

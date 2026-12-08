@@ -13,5 +13,8 @@ tmp/
 model-cache/
 outputs/
 *.zip
+docs/DS402_Final_Project_Presentation_WITH_SCRIPT.pptx
+docs/DS402_Final_Project_Report.pdf
+docs/demo_script.md
 .DS_Store
 

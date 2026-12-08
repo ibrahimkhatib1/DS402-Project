@@ -23,7 +23,7 @@ Files:
 
 ## Project 2: Feedback Analysis Agent
 
-The Streamlit app accepts pasted feedback or a CSV file. It redacts common identifiers, classifies each comment as negative, neutral, or positive with a DistilBERT model, identifies recurring themes, and lets an OpenAI agent create a short grounded report from the redacted analysis.
+The Streamlit app accepts pasted feedback or a CSV file. It redacts common identifiers, classifies each comment as negative, neutral, or positive with a DistilBERT model, identifies recurring themes, builds an evidence-linked action plan, and lets an OpenAI agent create a short grounded report from the redacted analysis.
 
 The OpenAI call occurs only when the user selects **Generate AI report**. This keeps the demonstration inexpensive. The application still performs local sentiment and theme analysis without an API call.
 
@@ -86,9 +86,4 @@ DS402-Project/
 └── README.md
 ```
 
-See `docs/architecture.md`, `docs/demo_script.md`, and `docs/evaluation.md` for the design and presentation evidence.
-
-Final submission documents:
-
-- `docs/DS402_Final_Project_Presentation_WITH_SCRIPT.pptx`
-- `docs/DS402_Final_Project_Report.pdf`
+See `docs/architecture.md` and `docs/evaluation.md` for the design and verification evidence. The classroom presentation and final report are maintained separately for LMS submission rather than stored in this source repository.

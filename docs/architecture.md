@@ -31,7 +31,7 @@ Validate and redact identifiers
         |
 Local three-class DistilBERT
         |
-Theme counts and confidence
+Theme counts, confidence, and action plan
         |
 Redacted analysis snapshot
         |
@@ -40,7 +40,7 @@ OpenAI report agent with one read-only tool
 Report and execution audit
 ```
 
-The Streamlit app owns the workflow. The Transformer and theme extraction run locally. The OpenAI Agents SDK manages one report-agent turn. Its only tool returns the bounded, redacted analysis snapshot. The agent cannot write to files, submit grades, or change student records.
+The Streamlit app owns the workflow. The Transformer, theme extraction, and evidence-linked action plan run locally. The OpenAI Agents SDK manages one report-agent turn. Its only tool returns the bounded, redacted analysis snapshot, including suggested steps for instructor review. The agent cannot write to files, submit grades, or change student records.
 
 ## Course-topic mapping
 
