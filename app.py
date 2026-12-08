@@ -135,7 +135,8 @@ with composer:
             key=f"direct_{st.session_state.get('composer_version', 0)}",
         )
         submit_attachment = st.button("Analyze file", disabled=direct_attachment is None)
-    use_sample = st.button("Try sample feedback", type="tertiary")
+    use_sample = st.button("Try ArgRewrite feedback", type="tertiary")
+    st.caption("[Published sample source · ArgRewrite V.2, Appendix D.2](https://arxiv.org/html/2206.01677#A4.SS2)")
 
 if submission is not None or use_sample or submit_attachment:
     st.session_state.pop("analysis", None)
@@ -144,8 +145,12 @@ if submission is not None or use_sample or submit_attachment:
     try:
         work_excerpt = ""
         if use_sample:
-            comments = ["Your comparison is clear, but the conclusion claims one model is better without citing the evaluation results. Explain what the test measured and qualify the conclusion."]
-            work_excerpt = "Model A is clearly better than Model B. It should be used for all student feedback."
+            # Paraphrase of the published writing instructor feedback in Appendix D.2.
+            comments = [
+                "Your essay stays focused on the prompt and supports its claims, though the evidence is sometimes general.",
+                "Make your position on self-driving cars explicit and reorganize the ideas so the argument is easier to follow.",
+                "Add a rebuttal that responds to an opposing view.",
+            ]
         elif submit_attachment:
             comments = attachment_comments(direct_attachment)
         else:

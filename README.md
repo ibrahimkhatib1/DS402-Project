@@ -5,7 +5,7 @@ This repository contains two completed class projects:
 1. **Student Assignment Reminder Workflow** built in local n8n.
 2. **Secure Student Feedback Analysis Agent** built in Python with Streamlit, DistilBERT, and the OpenAI Agents SDK.
 
-The n8n project reads the owner's private Canvas calendar feed. The feedback project uses synthetic classroom comments and must not be used to make decisions about real students.
+The n8n project reads the owner's private Canvas calendar feed and records reminders in its execution history. Email delivery is planned. The feedback project demonstrates revision guidance using a published instructor-feedback example from [ArgRewrite V.2, Appendix D.2](https://arxiv.org/html/2206.01677#A4.SS2).
 
 ## Contributor
 
@@ -23,7 +23,7 @@ Files:
 
 ## Project 2: Feedback Analysis Agent
 
-The Streamlit app accepts pasted feedback or a CSV file. It redacts common identifiers, classifies each comment as negative, neutral, or positive with a DistilBERT model, identifies recurring themes, builds an evidence-linked action plan, and lets an OpenAI agent create a short grounded report from the redacted analysis.
+The Streamlit app masks common identifiers and uses OpenAI to turn instructor feedback into student-facing revision steps. Local DistilBERT sentiment and keyword theme counts are available under **Analysis details**. The reply is based on the feedback text and optional draft excerpt.
 
 Students paste feedback from a professor or attach a TXT, Markdown, or CSV file. To include an excerpt of their work, they add `My submission:` on its own line and paste the excerpt below. With an API key, each new review automatically generates brief revision advice. The app saves replies in local chat history and uses local suggestions when OpenAI is unavailable.
 

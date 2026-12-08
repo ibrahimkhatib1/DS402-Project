@@ -19,7 +19,9 @@
 | Automated tests | 9 passed |
 | Repository contains no secret | Verified before packaging |
 
-## Model evaluation
+## Demo case and historical model check
+
+The current demo uses a paraphrase of published expert feedback from [ArgRewrite V.2, Appendix D.2](https://arxiv.org/html/2206.01677#A4.SS2). The case checks whether the reply addresses stance, organization, and rebuttal. The case is a demonstration and has no dataset-wide evaluation score.
 
 The real local DistilBERT run analyzed 12 synthetic comments: 4 negative, 0 neutral, and 8 positive, with 56.3% average confidence. The most common themes were Course content (6), Clarity (4), and Workload (4). The public DistilBERT model is a general multilingual sentiment model, not a model trained specifically on this course. Mixed sentiment, sarcasm, and apparently neutral statements remain known limitations.
 
@@ -32,7 +34,7 @@ The feedback report agent was reverified with `gpt-5-mini` after adding the acti
 - Both projects run locally from documented commands.
 - The n8n workflow retrieves live Canvas calendar items and produces a reminder and execution summary.
 - The feedback app analyzes the provided sample, redacts identifiers, and produces evidence-linked action steps.
-- The optional agent report uses one bounded OpenAI request.
+- A new review can use one bounded OpenAI agent run. Reopening a saved review reuses its reply.
 - All unit tests pass.
 - The final ZIP contains source code, workflow JSON, documentation, sample data, and presentation, with no credentials.
 

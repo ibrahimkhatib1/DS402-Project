@@ -25,7 +25,7 @@ The workflow runs in local Docker. A weekly trigger starts it every Monday at 8:
 ## Project 2: feedback analysis agent
 
 ```text
-CSV or editable table
+Pasted or attached instructor feedback and optional draft excerpt
         |
 Validate and redact identifiers
         |
@@ -33,14 +33,14 @@ Local three-class DistilBERT
         |
 Theme counts, confidence, and action plan
         |
-Redacted analysis snapshot
+Redacted feedback and optional draft excerpt
         |
 OpenAI report agent with one read-only tool
         |
-Report and execution audit
+Revision advice, local history, and execution audit
 ```
 
-The Streamlit app owns the workflow. The Transformer, theme extraction, and evidence-linked action plan run locally. The OpenAI Agents SDK manages one report-agent turn. Its only tool returns the bounded, redacted analysis snapshot, including suggested steps for instructor review. The agent cannot write to files, submit grades, or change student records.
+The Streamlit app handles intake and saves reviews locally. DistilBERT and theme extraction provide local analysis details. The OpenAI Agents SDK uses one read-only tool to retrieve the bounded feedback and draft text and generates concise revision steps. Local suggestions are available if the model request fails.
 
 ## Course-topic mapping
 
