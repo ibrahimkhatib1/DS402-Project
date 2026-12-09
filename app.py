@@ -44,8 +44,9 @@ def history_connection():
     return connection
 
 
-def save_review(analysis: AnalysisResult) -> int:
+def save_review(analysis: AnalysisResult, submitted: dict) -> int:
     payload = analysis.to_dict()
+    payload["submitted"] = submitted
     for comment in payload["comments"]:
         comment["original_feedback"] = comment["redacted_feedback"]
     with closing(history_connection()) as connection, connection:
@@ -64,17 +65,19 @@ def open_review(review_id: int) -> None:
     if row is None:
         return
     payload = json.loads(row[0])
+    submitted = payload.pop("submitted", {})
     payload["comments"] = [CommentResult(**item) for item in payload["comments"]]
     payload["action_plan"] = [ActionRecommendation(**item) for item in payload["action_plan"]]
     st.session_state.update(
         analysis=AnalysisResult(**payload),
         agent_report=json.loads(row[1]) if row[1] else None,
         review_id=review_id,
+        submitted=submitted,
     )
 
 
 def new_chat() -> None:
-    for key in ("analysis", "agent_report", "review_id"):
+    for key in ("analysis", "agent_report", "review_id", "submitted"):
         st.session_state.pop(key, None)
     st.session_state.composer_version = st.session_state.get("composer_version", 0) + 1
 
@@ -142,8 +145,10 @@ if submission is not None or use_sample or submit_attachment:
     st.session_state.pop("analysis", None)
     st.session_state.pop("agent_report", None)
     st.session_state.pop("review_id", None)
+    st.session_state.pop("submitted", None)
     try:
         work_excerpt = ""
+        attachments = []
         if use_sample:
             # Paraphrase of the published writing instructor feedback in Appendix D.2.
             comments = [
@@ -152,6 +157,7 @@ if submission is not None or use_sample or submit_attachment:
                 "Add a rebuttal that responds to an opposing view.",
             ]
         elif submit_attachment:
+            attachments = [direct_attachment]
             comments = attachment_comments(direct_attachment)
         else:
             feedback_text, *work = re.split(
@@ -159,7 +165,8 @@ if submission is not None or use_sample or submit_attachment:
             )
             work_excerpt = work[0].strip() if work else ""
             comments = text_comments(feedback_text)
-            for attachment in submission.files or []:
+            attachments = submission.files or []
+            for attachment in attachments:
                 comments.extend(attachment_comments(attachment))
         comments = validate_comments(comments)
         with st.spinner("Reviewing feedback…"):
@@ -168,12 +175,17 @@ if submission is not None or use_sample or submit_attachment:
             except Exception:
                 analysis = analyze_feedback(comments, analyzer=RuleBasedSentimentAnalyzer())
         st.session_state.analysis = analysis
-        st.session_state.review_id = save_review(analysis)
+        redacted_work, _ = redact_pii(work_excerpt)
+        submitted = {
+            "files": [redact_pii(Path(file.name).name)[0] for file in attachments],
+            "draft": redacted_work,
+        }
+        st.session_state.submitted = submitted
+        st.session_state.review_id = save_review(analysis, submitted)
         if os.getenv("OPENAI_API_KEY"):
             try:
                 with st.spinner("Writing your reply…"):
                     comments = list(dict.fromkeys(row.redacted_feedback for row in analysis.comments))
-                    redacted_work, _ = redact_pii(work_excerpt)
                     report = generate_report(json.dumps({
                         "comments": comments[:12],
                         "submission_excerpt": redacted_work[:4000],
@@ -233,26 +245,35 @@ def student_steps(comment: str) -> list[str]:
 
 analysis = st.session_state.get("analysis")
 report = st.session_state.get("agent_report")
+if analysis:
+    submitted = st.session_state.get("submitted", {})
+    with st.chat_message("user"):
+        st.markdown("**Your feedback**")
+        if submitted.get("files"):
+            st.caption("Attachments: " + ", ".join(submitted["files"]))
+        st.write("\n\n".join(item.redacted_feedback for item in analysis.comments))
+        if submitted.get("draft"):
+            with st.expander("Your submission excerpt"):
+                st.text(submitted["draft"])
 if analysis and report:
-    st.divider()
     formatted = re.sub(
         r"(?im)^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?(Main points|Ways to take action)"
         r"(?:\*\*)?[ \t]*:?(?:\*\*)?[ \t]*",
         lambda match: f"\n\n### {match[1]}\n\n",
         report["report"],
     )
-    st.markdown(formatted.strip())
+    st.chat_message("assistant").markdown(formatted.strip())
 elif analysis:
-    st.divider()
-    st.subheader("Main points")
+    reply = st.chat_message("assistant")
+    reply.subheader("Main points")
     selected = list(dict.fromkeys(item.redacted_feedback for item in analysis.comments))[:3]
-    st.caption("Highlights from the first three distinct comments.")
+    reply.caption("Highlights from the first three distinct comments.")
     for comment in selected:
-        st.text(f"• {comment}")
+        reply.text(f"• {comment}")
 
-    st.subheader("Ways to take action")
+    reply.subheader("Ways to take action")
     for index, comment in enumerate(selected, 1):
-        with st.container(border=True):
+        with reply.container(border=True):
             st.markdown(f"**For point {index}**")
             st.markdown("\n".join(f"{number}. {step}" for number, step in enumerate(student_steps(comment), 1)))
 
